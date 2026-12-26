@@ -1,0 +1,37 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run GitHub MCP Server",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/mcp_servers/github_server/server.py",
+      "console": "integratedTerminal",
+      "envFile": "${workspaceFolder}/mcp_servers/github_server/.env"
+    },
+    {
+      "name": "Run Codebase MCP Server",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/mcp_servers/codebase_server/server.py",
+      "console": "integratedTerminal",
+      "envFile": "${workspaceFolder}/mcp_servers/codebase_server/.env"
+    },
+    {
+      "name": "Run Docs MCP Server",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/mcp_servers/docs_server/server.py",
+      "console": "integratedTerminal",
+      "envFile": "${workspaceFolder}/mcp_servers/docs_server/.env"
+    },
+    {
+      "name": "Run JIRA MCP Server",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/mcp_servers/jira_server/server.py",
+      "console": "integratedTerminal",
+      "envFile": "${workspaceFolder}/mcp_servers/jira_server/.env"
+    }
+  ]
+}
