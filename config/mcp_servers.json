@@ -1,0 +1,24 @@
+{
+  "servers": [
+    {
+      "name": "github",
+      "script": "mcp_servers/github_server/server.py",
+      "description": "GitHub issues, pull requests, commits, and repository metadata"
+    },
+    {
+      "name": "codebase",
+      "script": "mcp_servers/codebase_server/server.py",
+      "description": "Local codebase file listing, reading, text search, and directory tree"
+    },
+    {
+      "name": "docs",
+      "script": "mcp_servers/docs_server/server.py",
+      "description": "Local markdown documentation pages and allowlisted public URLs"
+    },
+    {
+      "name": "jira",
+      "script": "mcp_servers/jira_server/server.py",
+      "description": "Atlassian JIRA issues, JQL search, and project metadata"
+    }
+  ]
+}

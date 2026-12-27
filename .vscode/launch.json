@@ -32,6 +32,26 @@
       "program": "${workspaceFolder}/mcp_servers/jira_server/server.py",
       "console": "integratedTerminal",
       "envFile": "${workspaceFolder}/mcp_servers/jira_server/.env"
+    },
+    {
+      "name": "Run Agent (List MCP Tools)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/run_agent.py",
+      "args": ["--list-tools"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Run Agent (Sample Task)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/run_agent.py",
+      "args": [
+        "Inspect codebase structure, search codebase for \"load_dotenv\", and search docs for \"MCP\"",
+        "--servers",
+        "codebase,docs"
+      ],
+      "console": "integratedTerminal"
     }
   ]
 }
