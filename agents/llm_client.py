@@ -53,7 +53,7 @@ class LLMClient:
         load_dotenv(PROJECT_ROOT / ".env")
         self.timeout = timeout
         self.gemini_api_key = os.getenv("GEMINI_API_KEY", "").strip()
-        self.gemini_model = os.getenv("GEMINI_MODEL", "gemini-2.0-flash").strip()
+        self.gemini_model = os.getenv("GEMINI_MODEL", "gemini-flash-lite-latest").strip()
         self.openai_api_key = os.getenv("OPENAI_API_KEY", "").strip()
         self.openai_base_url = os.getenv(
             "OPENAI_BASE_URL", "https://api.openai.com/v1"
