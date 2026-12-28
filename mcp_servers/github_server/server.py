@@ -11,6 +11,8 @@ Tools:
 - github_get_pull_request - Fetch a single pull request by number.
 - github_list_commits - List recent commits on a branch.
 - github_get_repo - Get repository metadata.
+- github_create_issue - Create a new issue in the repository.
+- github_comment_issue - Add a comment to an existing issue or pull request.
 
 Environment variables:
 - GITHUB_TOKEN - Personal access token for authenticated requests (optional but recommended).
@@ -60,14 +62,17 @@ mcp = FastMCP(name="github-mcp-server")
 
 
 async def _request(
-    method: str, path: str, params: dict | None = None
+    method: str,
+    path: str,
+    params: dict | None = None,
+    json_body: dict[str, Any] | None = None,
 ) -> dict[str, Any] | list[Any]:
     """Make a request to the GitHub REST API and return parsed JSON."""
     url = f"{GITHUB_BASE_URL}{path}"
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.request(
-                method, url, headers=HEADERS, params=params
+                method, url, headers=HEADERS, params=params, json=json_body
             )
             if response.status_code >= 400:
                 return {
@@ -284,6 +289,86 @@ async def github_get_repo() -> dict[str, Any]:
         "forks": data.get("forks_count"),
         "open_issues": data.get("open_issues_count"),
         "url": data.get("html_url"),
+    }
+
+
+@mcp.tool
+async def github_create_issue(
+    title: str,
+    body: str = "",
+    labels: Optional[List[str]] = None,
+) -> dict[str, Any]:
+    """Create a new issue in the configured GitHub repository.
+
+    Args:
+        title: Short title for the new issue.
+        body: Optional markdown body describing the issue.
+        labels: Optional list of label names to attach.
+    """
+    clean_title = title.strip()
+    if not clean_title:
+        return {"error": "Issue title must not be empty"}
+    if not GITHUB_TOKEN:
+        return {"error": "GITHUB_TOKEN is required to create issues"}
+
+    payload: dict[str, Any] = {"title": clean_title, "body": body}
+    if labels:
+        payload["labels"] = [lbl.strip() for lbl in labels if lbl.strip()]
+
+    data = await _request(
+        "POST",
+        f"/repos/{GITHUB_OWNER}/{GITHUB_REPO}/issues",
+        json_body=payload,
+    )
+    if not isinstance(data, dict):
+        return {"error": "Unexpected response format from GitHub API"}
+    if data.get("error"):
+        return {"error": data.get("message", "Unknown error")}
+
+    return {
+        "number": data.get("number"),
+        "title": data.get("title"),
+        "state": data.get("state"),
+        "labels": [label.get("name") for label in data.get("labels", [])],
+        "url": data.get("html_url"),
+        "created_at": data.get("created_at"),
+        "author": (data.get("user") or {}).get("login"),
+    }
+
+
+@mcp.tool
+async def github_comment_issue(number: int, body: str) -> dict[str, Any]:
+    """Post a comment on an existing GitHub issue or pull request.
+
+    Args:
+        number: The issue or pull request number.
+        body: Markdown text of the comment.
+    """
+    clean_body = body.strip()
+    if number < 1:
+        return {"error": "Issue number must be >= 1"}
+    if not clean_body:
+        return {"error": "Comment body must not be empty"}
+    if not GITHUB_TOKEN:
+        return {"error": "GITHUB_TOKEN is required to post comments"}
+
+    data = await _request(
+        "POST",
+        f"/repos/{GITHUB_OWNER}/{GITHUB_REPO}/issues/{number}/comments",
+        json_body={"body": clean_body},
+    )
+    if not isinstance(data, dict):
+        return {"error": "Unexpected response format from GitHub API"}
+    if data.get("error"):
+        return {"error": data.get("message", "Unknown error")}
+
+    return {
+        "id": data.get("id"),
+        "issue_number": number,
+        "body": data.get("body"),
+        "url": data.get("html_url"),
+        "created_at": data.get("created_at"),
+        "author": (data.get("user") or {}).get("login"),
     }
 
 

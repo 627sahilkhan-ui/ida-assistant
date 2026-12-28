@@ -52,6 +52,14 @@
         "codebase,docs"
       ],
       "console": "integratedTerminal"
+    },
+    {
+      "name": "Run Capstone Demo (Phase 3)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/demo.py",
+      "args": ["--auto-approve"],
+      "console": "integratedTerminal"
     }
   ]
 }

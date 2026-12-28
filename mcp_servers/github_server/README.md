@@ -14,6 +14,8 @@ commits, and repository metadata without writing custom HTTP code against GitHub
 | `github_get_pull_request` | Fetch a single pull request by number |
 | `github_list_commits` | List recent commits on a branch |
 | `github_get_repo` | Get repository metadata |
+| `github_create_issue` | Create a new issue (requires write permission on `GITHUB_TOKEN`) |
+| `github_comment_issue` | Post a comment on an issue or PR (requires write permission on `GITHUB_TOKEN`) |
 
 ## Setup
 

@@ -1,47 +1,52 @@
 # Intelligent Development Assistant
 
-An end-to-end AI development workflow built in three phases:
+An end-to-end AI development workflow built across three complete phases:
 
-1. **Phase 1 — MCP Servers (Completed):** Four standalone stdio Model Context Protocol (MCP) servers exposing **17 tools** across GitHub, local codebase, documentation, and JIRA.
-2. **Phase 2 — Agent Framework (Completed):** A hybrid plan-and-execute agent layer (`agents/`) with a stdio MCP JSON-RPC client, planner, tool selector with multi-step chaining, executor loop, and CLI runner (`run_agent.py`). Works **offline by default** and upgrades automatically when `GEMINI_API_KEY` or `OPENAI_API_KEY` is added to the root `.env`.
-3. **Phase 3 — LangGraph Multi-Agent Workflow (Next):** Stateful `Planner -> Approval -> Coder <-> Tester -> Documenter` graph with conditional retry edges and human-in-the-loop checkpoints.
+1. **Phase 1 — MCP Servers:** Four standalone stdio Model Context Protocol (MCP) servers exposing **22 tools** across GitHub (read + issue/comment write), local codebase (read + guarded `codebase_write_file`), documentation, and JIRA (read + issue/comment write).
+2. **Phase 2 — Agent Framework (`agents/`):** Hybrid plan-and-execute agent layer with a stdio JSON-RPC 2.0 MCP client, planner, tool selector with context chaining, and grounded synthesizer. Works **offline by default** and auto-upgrades when `GEMINI_API_KEY` or `OPENAI_API_KEY` is added to root `.env`.
+3. **Phase 3 — LangGraph Multi-Agent Workflow (`langgraph_workflow/`):** Stateful `Planner -> Human Approval -> Coder <-> Tester -> Documenter` workflow with checkpoint persistence, guarded MCP file edits, conditional retry edges, capstone CLI (`main.py`), and end-to-end demo (`demo.py`).
 
-## Architecture
+## System Architecture
 
-```text
-User Task (CLI / run_agent.py)
-   -> DevelopmentAgent (agents/executor.py)
-      -> TaskPlanner (agents/planner.py)
-      -> ToolSelector (agents/tool_selector.py)
-      -> MCPManager / StdioMCPClient (agents/mcp_client.py)
-         -> GitHub MCP   (6 tools)
-         -> Codebase MCP (4 tools)
-         -> Docs MCP     (3 tools)
-         -> JIRA MCP     (4 tools)
-      -> Synthesized Markdown / JSON Result
+```mermaid
+flowchart TD
+    U["User Task (main.py / demo.py)"] --> AG["Phase 2: DevelopmentAgent (agents/)"]
+    subgraph L1["Phase 1: MCP Servers (22 Tools over stdio)"]
+        GH["GitHub MCP (8 tools: read + write)"]
+        CB["Codebase MCP (5 tools: read + guarded write)"]
+        DS["Docs MCP (3 tools)"]
+        JR["JIRA MCP (6 tools: read + write)"]
+    end
+    AG <-->|"JSON-RPC 2.0 over stdio"| L1
+    U --> P["Planner Node"]
+    subgraph L3["Phase 3: LangGraph Multi-Agent Workflow (langgraph_workflow/)"]
+        P --> H["Human Approval Checkpoint"]
+        H -->|"pending"| PAUSE["Save Checkpoint & Pause"]
+        H -->|"rejected"| D["Documenter Node"]
+        H -->|"approved"| C["Coder Node (Codebase MCP write)"]
+        C --> T["Tester Node (tools/shell_runner.py)"]
+        T -->|"tests fail & retries left"| C
+        T -->|"tests pass or max attempts"| D
+    end
+    D --> OUT["Markdown Summary + Test Results"]
 ```
 
-## MCP Servers (Phase 1)
+## Project Layout
 
-| Server | Directory | Tools |
-|--------|-----------|-------|
-| GitHub MCP | `mcp_servers/github_server/` | `github_list_issues`, `github_get_issue`, `github_list_pull_requests`, `github_get_pull_request`, `github_list_commits`, `github_get_repo` |
-| Codebase MCP | `mcp_servers/codebase_server/` | `codebase_list_files`, `codebase_read_file`, `codebase_search_files`, `codebase_get_tree` |
-| Docs MCP | `mcp_servers/docs_server/` | `docs_list_pages`, `docs_read_page`, `docs_search_pages` |
-| JIRA MCP | `mcp_servers/jira_server/` | `jira_list_issues`, `jira_get_issue`, `jira_search_issues`, `jira_get_project` |
-
-## Agent Framework (Phase 2)
-
-| Module | Responsibility |
-|--------|----------------|
+| Path | Responsibility |
+|------|----------------|
+| `mcp_servers/github_server/` | GitHub REST API MCP server (8 tools incl. `github_create_issue`, `github_comment_issue`) |
+| `mcp_servers/codebase_server/` | Local codebase MCP server with path-traversal guardrails (5 tools incl. `codebase_write_file`) |
+| `mcp_servers/docs_server/` | Local markdown + fail-closed allowlisted URL MCP server (3 tools) |
+| `mcp_servers/jira_server/` | Atlassian JIRA REST API v3 MCP server (6 tools incl. `jira_create_issue`, `jira_add_comment`) |
 | `config/mcp_servers.json` | Declarative registry of the 4 MCP servers |
-| `agents/models.py` | Shared dataclasses (`ToolSpec`, `PlanStep`, `ToolCall`, `ToolResult`, `AgentResult`) |
-| `agents/mcp_client.py` | Stdio JSON-RPC 2.0 MCP client & multi-server `MCPManager` |
-| `agents/llm_client.py` | Zero-SDK hybrid LLM adapter (`auto`, `heuristic`, `gemini`, `openai`) |
-| `agents/planner.py` | Breaks natural-language tasks into ordered subtasks |
-| `agents/tool_selector.py` | Picks MCP tools & arguments, chaining off prior tool results |
-| `agents/executor.py` | ReAct-style plan-and-execute loop and grounded result synthesizer |
-| `run_agent.py` | CLI entrypoint (`--list-tools`, `--servers`, `--backend`, `--json`) |
+| `agents/` | Phase 2 stdio MCP client, hybrid LLM adapter, planner, tool selector, and executor |
+| `tools/shell_runner.py` | Safe `shell=False` test runner with timeout and structured pass/fail output |
+| `langgraph_workflow/` | Phase 3 `WorkflowState`, nodes, conditional edges, `StateGraph` assembly, and JSON checkpoint store |
+| `main.py` | Single capstone CLI covering Phases 1–3 (`--list-tools`, read-only agent, `--workflow`, `--resume`) |
+| `run_agent.py` | Phase 2 agent CLI entrypoint |
+| `demo.py` | Self-contained end-to-end demo (temp repo, approval pause, fail → retry → pass loop) |
+| `tests/` | Unit tests, live stdio integration tests, and Phase 3 workflow/guardrail tests |
 
 ## Setup (Windows PowerShell)
 
@@ -53,40 +58,43 @@ python -m venv .venv
 # 2. Install dependencies
 pip install -r requirements.txt
 
-# 3. Configure per-server .env files (copy and add GitHub / JIRA credentials)
+# 3. Configure per-server .env files (copy and fill GitHub / JIRA credentials)
 Copy-Item mcp_servers\github_server\.env.example mcp_servers\github_server\.env
 Copy-Item mcp_servers\codebase_server\.env.example mcp_servers\codebase_server\.env
 Copy-Item mcp_servers\docs_server\.env.example mcp_servers\docs_server\.env
 Copy-Item mcp_servers\jira_server\.env.example mcp_servers\jira_server\.env
 
-# 4. (Optional) Enable Gemini or OpenAI for Phase 2 planning/synthesis
+# 4. (Optional) Enable Gemini or OpenAI for planning/synthesis
 Copy-Item .env.example .env
 ```
+
+> **Windows note:** If Windows Application Control blocks native Rust DLLs (`rpds-py` in `fastmcp.Client` or `_uuid_utils.pyd` in `langgraph`), `agents/mcp_client.py` talks standard MCP JSON-RPC 2.0 over stdio and `langgraph_workflow/graph.py` transparently falls back to its built-in pure-Python engine executing the **exact same nodes, conditional edges, and checkpoints**. On Linux/macOS or environments without that restriction, it executes via `langgraph.graph.StateGraph`.
 
 ## Usage Examples
 
 ```powershell
-# Discover all 17 tools across the 4 MCP servers
-python run_agent.py --list-tools
+# 1. Run the end-to-end Phase 3 capstone demo
+python demo.py --auto-approve
+# (or omit --auto-approve to inspect the diff and approve interactively!)
 
-# Run a multi-server offline task (codebase + docs)
-python run_agent.py "Inspect codebase structure, search codebase for \"load_dotenv\", and search docs for \"MCP\"" --servers codebase,docs
+# 2. List all 22 discovered MCP tools
+python main.py --list-tools
 
-# Run with GitHub repo + recent commits as JSON
-python run_agent.py "Inspect GitHub repo metadata and recent commits" --servers github --json
+# 3. Run Phase 2 read-only agent across GitHub / Codebase / Docs
+python main.py "Inspect my GitHub repo metadata and recent commits" --servers github
+python main.py "Inspect codebase structure and search docs for MCP" --servers codebase,docs
 
-# Run syntax check and tests
+# 4. Run Phase 3 workflow with human approval checkpoint
+python main.py --workflow "Fix bug in app.py" --workspace path\to\repo --test-cmd "python -m unittest"
+python main.py --resume <thread_id> --decision approved
+
+# 5. Run syntax checks and full test suite
 python check_syntax.py
 python -m unittest discover -s tests -v
 ```
 
-## Prerequisites
+## Resume Highlights
 
-- Python 3.10+
-- `fastmcp>=2.0.0` — MCP server SDK ([FastMCP docs](https://gofastmcp.com/docs/getting-started/quickstart))
-- `httpx>=0.27.0` — async HTTP client for GitHub, JIRA, Docs, and optional LLM APIs
-- `python-dotenv>=1.0.0` — loads server and root `.env` files automatically
-
-## What's Next
-
-**Phase 3** will add `langgraph_workflow/` (`Planner -> Human Approval -> Coder <-> Tester -> Documenter` with shared state, conditional retry edges, and checkpoints), a capstone CLI entrypoint, and an end-to-end demo script.
+- Built **four standalone MCP servers** exposing **22 standardized tools** across GitHub (issues, PRs, commits, repo metadata, issue creation & comments), local codebase (with guarded read/write path-traversal protection), docs (fail-closed URL allowlist), and JIRA REST API v3 (issues, JQL search, project metadata, ADF issue creation & comments).
+- Engineered a **hybrid Agent Framework** with a custom stdio JSON-RPC 2.0 MCP client, multi-step context chaining, and zero-SDK Gemini/OpenAI/offline heuristic backends.
+- Orchestrated a **stateful LangGraph multi-agent workflow** (`Planner -> Human Approval -> Coder <-> Tester -> Documenter`) featuring diff previews, pause/resume checkpoints, and automated test-failure retry loops.

@@ -11,7 +11,9 @@ single standardized protocol surface.
 | `jira_list_issues` | List issues for a JIRA project with optional JQL filter |
 | `jira_get_issue` | Fetch a single issue by key |
 | `jira_search_issues` | Search issues using a JQL query |
-| `jira_get_project` | Get project metadata |
+| `jira_get_project` | Get project metadata (defaults to `JIRA_PROJECT`) |
+| `jira_create_issue` | Create a new issue in a project (plain text auto-converted to ADF) |
+| `jira_add_comment` | Add a comment to an existing issue (plain text auto-converted to ADF) |
 
 ## Setup
 

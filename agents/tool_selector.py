@@ -224,7 +224,7 @@ class ToolSelector:
             if jira_key and ("ticket" in title_lower or "fetch" in title_lower):
                 return pick("jira_get_issue", {"issue_key": jira_key.group(0)}, f"Fetch JIRA issue {jira_key.group(0)}")
             if "project" in title_lower:
-                return pick("jira_get_project", {"project_key": "PROJ"}, "Fetch JIRA project metadata")
+                return pick("jira_get_project", {}, "Fetch default JIRA project metadata")
             if "jql" in title_lower or "search" in title_lower:
                 quoted = _QUOTED_RE.search(task)
                 jql = quoted.group(1) if quoted else "ORDER BY updated DESC"

@@ -8,14 +8,15 @@ for server_dir in sorted((root / "mcp_servers").iterdir()):
     if server_file.is_file():
         targets.append(server_file)
 
-for folder in ("agents", "tests"):
+for folder in ("agents", "langgraph_workflow", "tools", "tests"):
     folder_path = root / folder
     if folder_path.is_dir():
         targets.extend(sorted(folder_path.glob("*.py")))
 
-run_agent = root / "run_agent.py"
-if run_agent.is_file():
-    targets.append(run_agent)
+for entrypoint in ("run_agent.py", "main.py", "demo.py"):
+    ep_path = root / entrypoint
+    if ep_path.is_file():
+        targets.append(ep_path)
 
 failed = 0
 for py_file in targets:

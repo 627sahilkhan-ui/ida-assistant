@@ -7,6 +7,7 @@ direct shell access.
 Tools:
 - codebase_list_files - List files under a directory, optionally filtered by extension.
 - codebase_read_file - Read the contents of a file.
+- codebase_write_file - Safely write or update a file inside CODEBASE_ROOT.
 - codebase_search_files - Grep-style text search across files.
 - codebase_get_tree - Return a directory tree up to a depth limit.
 
@@ -124,6 +125,43 @@ def codebase_read_file(file_path: str) -> dict[str, Any]:
         "path": str(target.relative_to(CODEBASE_ROOT)),
         "size": len(content.encode("utf-8")),
         "content": content,
+    }
+
+
+@mcp.tool
+def codebase_write_file(file_path: str, content: str) -> dict[str, Any]:
+    """Safely create or overwrite a UTF-8 text file within CODEBASE_ROOT.
+
+    Args:
+        file_path: Relative path from CODEBASE_ROOT.
+        content: Full UTF-8 text content to write.
+    """
+    target = (CODEBASE_ROOT / file_path).resolve()
+    if not _is_within_root(target):
+        return {"error": "File outside allowed root"}
+    if target == CODEBASE_ROOT or target.is_dir():
+        return {"error": "Path must refer to a file"}
+
+    rel_parts = target.relative_to(CODEBASE_ROOT).parts
+    if any(part in SKIP_DIRS for part in rel_parts):
+        return {"error": "Writing inside protected directory is not allowed"}
+    if ALLOWED_EXTENSIONS and target.suffix.lower() not in ALLOWED_EXTENSIONS:
+        return {"error": f"Extension '{target.suffix}' is not allowed"}
+
+    encoded = content.encode("utf-8")
+    if len(encoded) > MAX_FILE_SIZE:
+        return {"error": f"Content exceeds {MAX_FILE_SIZE} bytes"}
+
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+    except OSError as exc:
+        return {"error": str(exc)}
+
+    return {
+        "path": str(target.relative_to(CODEBASE_ROOT)),
+        "bytes_written": len(encoded),
+        "status": "written",
     }
 
 

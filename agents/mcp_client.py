@@ -96,11 +96,13 @@ class StdioMCPClient:
         *,
         python_executable: str | None = None,
         cwd: Path | None = None,
+        env_overrides: dict[str, str] | None = None,
         request_timeout: float = 30.0,
     ) -> None:
         self.config = config
         self.python_executable = python_executable or sys.executable
         self.cwd = cwd or PROJECT_ROOT
+        self.env_overrides = env_overrides or {}
         self.request_timeout = request_timeout
         self._proc: asyncio.subprocess.Process | None = None
         self._next_id = 1
@@ -120,6 +122,7 @@ class StdioMCPClient:
         env = os.environ.copy()
         env["PYTHONUTF8"] = "1"
         env["PYTHONIOENCODING"] = "utf-8"
+        env.update(self.env_overrides)
 
         self._proc = await asyncio.create_subprocess_exec(
             self.python_executable,

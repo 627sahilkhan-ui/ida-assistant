@@ -40,3 +40,4 @@ Thumbs.db
 
 # Project-specific
 mcp_servers/*/docs/
+.checkpoints/

@@ -9,6 +9,8 @@ Tools:
 - jira_get_issue - Fetch a single issue by key.
 - jira_search_issues - Search issues using a JQL query.
 - jira_get_project - Get project metadata.
+- jira_create_issue - Create a new JIRA issue in a project.
+- jira_add_comment - Add a comment to an existing JIRA issue.
 
 Environment variables:
 - JIRA_BASE_URL - Your Atlassian site URL (e.g. https://your-domain.atlassian.net).
@@ -66,7 +68,12 @@ mcp = FastMCP(name="jira-mcp-server")
 # ---------------------------------------------------------------------------
 
 
-async def _request(method: str, path: str, params: dict | None = None) -> dict[str, Any]:
+async def _request(
+    method: str,
+    path: str,
+    params: dict | None = None,
+    json_body: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Make a request to the JIRA REST API and return parsed JSON."""
     if not _auth_configured():
         return {
@@ -79,7 +86,7 @@ async def _request(method: str, path: str, params: dict | None = None) -> dict[s
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.request(
-                method, url, headers=HEADERS, params=params
+                method, url, headers=HEADERS, params=params, json=json_body
             )
             if response.status_code >= 400:
                 return {
@@ -90,6 +97,21 @@ async def _request(method: str, path: str, params: dict | None = None) -> dict[s
             return response.json()
     except (httpx.RequestError, ValueError) as exc:
         return {"error": True, "status": None, "message": str(exc)}
+
+
+def _to_adf(text: str) -> dict[str, Any]:
+    """Convert plain text into minimal Atlassian Document Format (ADF) for JIRA v3."""
+    paragraphs = [
+        {
+            "type": "paragraph",
+            "content": [{"type": "text", "text": line}],
+        }
+        for line in text.splitlines()
+        if line.strip()
+    ]
+    if not paragraphs:
+        paragraphs = [{"type": "paragraph", "content": []}]
+    return {"type": "doc", "version": 1, "content": paragraphs}
 
 
 def _format_issue_summary(item: dict[str, Any]) -> dict[str, Any]:
@@ -204,13 +226,16 @@ async def jira_search_issues(
 
 
 @mcp.tool
-async def jira_get_project(project_key: str) -> dict[str, Any]:
+async def jira_get_project(project_key: Optional[str] = None) -> dict[str, Any]:
     """Get metadata for a JIRA project.
 
     Args:
-        project_key: The project key.
+        project_key: The project key (defaults to JIRA_PROJECT env var).
     """
-    safe_project_key = quote(project_key, safe="")
+    key = project_key or JIRA_PROJECT
+    if not key:
+        return {"error": "No project specified and JIRA_PROJECT not set"}
+    safe_project_key = quote(key, safe="")
     data = await _request("GET", f"/rest/api/3/project/{safe_project_key}")
     if data.get("error"):
         return {"error": data.get("message", "Unknown error")}
@@ -221,6 +246,83 @@ async def jira_get_project(project_key: str) -> dict[str, Any]:
         "project_type": data.get("projectTypeKey"),
         "lead": (data.get("lead") or {}).get("displayName"),
         "url": f"{JIRA_BASE_URL}/browse/{data.get('key')}",
+    }
+
+
+@mcp.tool
+async def jira_create_issue(
+    summary: str,
+    description: str = "",
+    project_key: Optional[str] = None,
+    issuetype: str = "Task",
+) -> dict[str, Any]:
+    """Create a new issue in a JIRA project.
+
+    Args:
+        summary: Short title/summary for the issue.
+        description: Plain-text description (converted to Atlassian Document Format).
+        project_key: Target project key (defaults to JIRA_PROJECT env var).
+        issuetype: Issue type name (default "Task", e.g. "Bug", "Story").
+    """
+    clean_summary = summary.strip()
+    target_project = (project_key or JIRA_PROJECT).strip()
+    if not target_project:
+        return {"error": "No project specified and JIRA_PROJECT not set"}
+    if not clean_summary:
+        return {"error": "Issue summary must not be empty"}
+
+    payload: dict[str, Any] = {
+        "fields": {
+            "project": {"key": target_project},
+            "summary": clean_summary,
+            "description": _to_adf(description),
+            "issuetype": {"name": issuetype.strip() or "Task"},
+        }
+    }
+    data = await _request("POST", "/rest/api/3/issue", json_body=payload)
+    if data.get("error"):
+        return {"error": data.get("message", "Unknown error")}
+
+    issue_key = data.get("key")
+    return {
+        "id": data.get("id"),
+        "key": issue_key,
+        "summary": clean_summary,
+        "issuetype": issuetype.strip() or "Task",
+        "project": target_project,
+        "url": f"{JIRA_BASE_URL}/browse/{issue_key}" if issue_key else None,
+    }
+
+
+@mcp.tool
+async def jira_add_comment(issue_key: str, body: str) -> dict[str, Any]:
+    """Add a comment to an existing JIRA issue.
+
+    Args:
+        issue_key: The issue key (e.g. KAN-1).
+        body: Plain-text comment body (converted to Atlassian Document Format).
+    """
+    clean_key = issue_key.strip()
+    clean_body = body.strip()
+    if not clean_key:
+        return {"error": "Issue key must not be empty"}
+    if not clean_body:
+        return {"error": "Comment body must not be empty"}
+
+    safe_key = quote(clean_key, safe="")
+    data = await _request(
+        "POST",
+        f"/rest/api/3/issue/{safe_key}/comment",
+        json_body={"body": _to_adf(clean_body)},
+    )
+    if data.get("error"):
+        return {"error": data.get("message", "Unknown error")}
+
+    return {
+        "id": data.get("id"),
+        "issue_key": clean_key,
+        "created": data.get("created"),
+        "url": f"{JIRA_BASE_URL}/browse/{safe_key}",
     }
 
 
