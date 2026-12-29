@@ -41,3 +41,6 @@ Thumbs.db
 # Project-specific
 mcp_servers/*/docs/
 .checkpoints/
+web/node_modules/
+web/dist/
+web/.vercel/
